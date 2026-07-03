@@ -7,11 +7,12 @@
     "license": "MIT",
     "require": {
         "php": "^8.3",
-        "jeroennoten/laravel-adminlte": "^3.16",
+        "inertiajs/inertia-laravel": "^2.0",
         "laravel/framework": "^13.8",
         "laravel/tinker": "^3.0",
         "nutgram/laravel": "^1.7",
-        "predis/predis": "^3.0"
+        "predis/predis": "^3.0",
+        "tightenco/ziggy": "^2.6"
     },
     "require-dev": {
         "fakerphp/faker": "^1.23",

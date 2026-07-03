@@ -5,6 +5,7 @@ namespace App\Http\Controllers\Admin;
 use App\Http\Controllers\Controller;
 use App\Models\Team;
 use App\Models\TelegramUser;
+use App\Models\ReportTemplate;
 use Illuminate\Http\Request;
 use Illuminate\Support\Str;
 
@@ -14,7 +15,7 @@ class TeamController extends Controller
     {
         $search = $request->query('search');
         
-        $query = Team::query()->with('leader')->withCount('users');
+        $query = Team::query()->with('leader', 'reportTemplate')->withCount('users');
         
         if ($search) {
             $query->where('name', 'like', "%{$search}%")
@@ -30,8 +31,9 @@ class TeamController extends Controller
     public function create()
     {
         $leaders = TelegramUser::orderBy('first_name')->orderBy('last_name')->get();
+        $reportTemplates = ReportTemplate::orderBy('name')->get();
 
-        return view('admin.teams.create', compact('leaders'));
+        return view('admin.teams.create', compact('leaders', 'reportTemplates'));
     }
 
     public function store(Request $request)
@@ -41,6 +43,7 @@ class TeamController extends Controller
             'slug' => ['nullable', 'string', 'max:255', 'unique:teams,slug'],
             'description' => ['nullable', 'string'],
             'team_leader_telegram_user_id' => ['nullable', 'exists:telegram_users,id'],
+            'report_template_id' => ['nullable', 'exists:report_templates,id'],
         ]);
 
         $data['slug'] = $data['slug'] ?? Str::slug($data['name']);
@@ -52,13 +55,14 @@ class TeamController extends Controller
 
     public function edit(Team $team)
     {
-        $team->load(['leader', 'users']);
+        $team->load(['leader', 'users', 'reportTemplate.kpis']);
         $leaders = TelegramUser::where('team_id', $team->id)
             ->orderBy('first_name')
             ->orderBy('last_name')
             ->get();
+        $reportTemplates = ReportTemplate::orderBy('name')->get();
 
-        return view('admin.teams.edit', compact('team', 'leaders'));
+        return view('admin.teams.edit', compact('team', 'leaders', 'reportTemplates'));
     }
 
     public function update(Request $request, Team $team)
@@ -67,6 +71,7 @@ class TeamController extends Controller
             'name' => ['required', 'string', 'max:255'],
             'slug' => ['nullable', 'string', 'max:255', 'unique:teams,slug,' . $team->id],
             'description' => ['nullable', 'string'],
+            'report_template_id' => ['nullable', 'exists:report_templates,id'],
             'team_leader_telegram_user_id' => [
                 'nullable',
                 'exists:telegram_users,id',
@@ -91,5 +96,15 @@ class TeamController extends Controller
         $team->update($data);
 
         return redirect()->route('admin.teams.index')->with('success', 'Cập nhật team thành công.');
+    }
+
+    public function destroy(Team $team)
+    {
+        // Detach users from the team before deleting to avoid foreign key constraint errors
+        TelegramUser::where('team_id', $team->id)->update(['team_id' => null]);
+
+        $team->delete();
+
+        return redirect()->route('admin.teams.index')->with('success', 'Xóa team thành công.');
     }
 }

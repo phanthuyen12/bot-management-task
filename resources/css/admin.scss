@@ -1,0 +1,198 @@
+// Custom Variables
+$primary: #4e73df;
+$secondary: #858796;
+$success: #1cc88a;
+$info: #36b9cc;
+$warning: #f6c23e;
+$danger: #e74a3b;
+$light: #f8f9fc;
+$dark: #5a5c69;
+
+$sidebar-bg: #1e293b;
+$sidebar-text: #cbd5e1;
+$sidebar-active-bg: rgba(255, 255, 255, 0.05);
+$sidebar-active-color: #fff;
+$sidebar-header-color: #64748b;
+
+$font-family-base: 'Instrument Sans', sans-serif;
+$body-bg: #f8f9fc;
+$body-color: #334155;
+
+// Card styling
+$card-border-width: 0;
+$card-border-radius: 0.5rem;
+$card-box-shadow: 0 0.125rem 0.25rem rgba(0, 0, 0, 0.075);
+
+// Sidebar width
+:root {
+  --sidebar-width: 260px;
+}
+
+// Import Bootstrap
+@import 'bootstrap/scss/bootstrap';
+
+// Custom Styles
+.wrapper {
+  display: flex;
+  width: 100%;
+  align-items: stretch;
+}
+
+#sidebar {
+  min-width: var(--sidebar-width);
+  max-width: var(--sidebar-width);
+  min-height: 100vh;
+  transition: all 0.3s;
+  background-color: $sidebar-bg;
+  color: $sidebar-text;
+  
+  .sidebar-header {
+    padding: 20px;
+    background: darken($sidebar-bg, 3%);
+    text-align: center;
+    font-weight: bold;
+    font-size: 1.5rem;
+    a {
+      color: #fff;
+      text-decoration: none;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      gap: 10px;
+    }
+  }
+
+  ul.components {
+    padding: 20px 0;
+  }
+  
+  .menu-section-header {
+    padding: 10px 20px;
+    font-size: 0.75rem;
+    font-weight: 700;
+    color: $sidebar-header-color;
+    text-transform: uppercase;
+    letter-spacing: 0.05em;
+    margin-top: 10px;
+  }
+
+  ul li a {
+    padding: 12px 20px;
+    font-size: 0.95rem;
+    display: flex;
+    align-items: center;
+    color: $sidebar-text;
+    text-decoration: none;
+    transition: 0.2s;
+    border-left: 3px solid transparent;
+    
+    svg {
+       margin-right: 12px;
+       font-size: 1.1rem;
+    }
+
+    &:hover {
+      color: $sidebar-active-color;
+      background: $sidebar-active-bg;
+    }
+    
+    &.active {
+      color: $sidebar-active-color;
+      background: $sidebar-active-bg;
+      font-weight: 600;
+      border-left-color: $primary;
+    }
+  }
+}
+
+#content {
+  width: 100%;
+  min-height: 100vh;
+  transition: all 0.3s;
+  display: flex;
+  flex-direction: column;
+  background-color: $body-bg;
+}
+
+.topbar {
+  background: #fff;
+  box-shadow: 0 0.15rem 1.75rem 0 rgba(58, 59, 69, 0.05);
+  margin-bottom: 1.5rem;
+  padding: 0.5rem 1.5rem;
+  min-height: 70px;
+  
+  .navbar-nav {
+      gap: 15px;
+      .nav-link {
+          color: $dark;
+          font-size: 1.2rem;
+          &:hover { color: $primary; }
+      }
+  }
+}
+
+.card {
+  box-shadow: $card-box-shadow;
+  margin-bottom: 1.5rem;
+  border-radius: $card-border-radius;
+  border: 1px solid rgba(0,0,0,0.05);
+  
+  &.card-stats {
+      border-left: none !important;
+      border-top: 4px solid #e2e8f0;
+      &.border-top-warning { border-top-color: #f59e0b; }
+      &.border-top-purple { border-top-color: #8b5cf6; }
+      &.border-top-pink { border-top-color: #ec4899; }
+      &.border-top-success { border-top-color: #10b981; }
+  }
+}
+
+.page-title {
+  margin-bottom: 1.5rem;
+  color: #334155;
+  font-weight: 700;
+}
+
+.alert-custom {
+    border-radius: $card-border-radius;
+    padding: 1rem 1.25rem;
+    margin-bottom: 1rem;
+    display: flex;
+    align-items: center;
+    gap: 10px;
+    background-color: #fff;
+    border-left: 4px solid;
+    box-shadow: $card-box-shadow;
+    
+    &.alert-danger-box {
+        border: 1px solid #ef4444;
+        background-color: #fef2f2;
+        display: block;
+        
+        .alert-title {
+            color: #ef4444;
+            font-weight: 700;
+            font-size: 1.1rem;
+            margin-bottom: 10px;
+            display: flex;
+            align-items: center;
+            gap: 10px;
+        }
+        ul {
+            color: #b91c1c;
+            margin-bottom: 0;
+            li { margin-bottom: 5px; }
+        }
+    }
+    
+    &.alert-warning-bar {
+        border-left-color: #f59e0b;
+        .icon { color: #f59e0b; }
+    }
+    
+    &.alert-danger-bar {
+        border-left-color: #ef4444;
+        .icon { color: #ef4444; }
+    }
+}
+

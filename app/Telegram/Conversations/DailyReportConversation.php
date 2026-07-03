@@ -31,185 +31,11 @@ class DailyReportConversation extends Conversation
     {
         $this->setSkipHandlers(true);
 
-        $this->sendForceReplyPrompt(
-            $bot,
-            MessageTemplates::dailyReportPrompt(),
-            '3 việc đã làm (mỗi dòng một việc)',
-        );
-        $this->next('askTasksDone');
-    }
-
-    public function askTasksDone(Nutgram $bot): void
-    {
-        if ($this->shouldExitToHome($bot)) {
-            $this->exitToHome($bot);
-            return;
-        }
-
-        $text = $this->acceptForceReplyText(
-            $bot,
-            MessageTemplates::dailyReportPrompt(),
-        );
-        if ($text === null) {
-            return;
-        }
-
-        $this->tasks_done = $text;
-
-        $this->sendForceReplyPrompt(
-            $bot,
-            "Bước 2: Có việc gì đang vướng?\n(Nhập text hoặc /skip — nhớ bấm «Trả lời»)",
-            'Việc vướng hoặc /skip',
-        );
-        $this->next('askStuckTask');
-    }
-
-    public function askStuckTask(Nutgram $bot): void
-    {
-        if ($this->shouldExitToHome($bot)) {
-            $this->exitToHome($bot);
-            return;
-        }
-
-        $text = $this->acceptForceReplyText(
-            $bot,
-            "Bước 2: Có việc gì đang vướng?\n(Nhập text hoặc /skip — nhớ bấm «Trả lời»)",
-        );
-        if ($text === null) {
-            return;
-        }
-
-        $this->stuck_task = $text === '/skip' ? null : $text;
-
-        $user = $this->telegramUser($bot, true);
-        $team = $user?->team;
-        $leader = null;
-        $peers = [];
-
-        if ($user && $team) {
-            $leader = $team->leader && $team->leader->id !== $user->id ? $team->leader : null;
-
-            $peers = $team->users
-                ->filter(fn (TelegramUser $member) => $member->id !== $user->id && ($leader === null || $member->id !== $leader->id))
-                ->sortBy(fn (TelegramUser $member) => mb_strtolower($member->displayName()))
-                ->values()
-                ->all();
-        }
-
-        $bot->sendMessage(
-            text: "Bước 3: Bạn cần ai hỗ trợ?\nBấm vào tên để mở Telegram của đồng đội, rồi bấm «Xong» để tiếp tục.",
-            reply_markup: MessageTemplates::supportKeyboard($leader, $peers),
-        );
-        $this->next('askSupport');
-    }
-
-    public function askSupport(Nutgram $bot): void
-    {
-        if (!$bot->isCallbackQuery()) {
-            if ($this->shouldExitToHome($bot)) {
-                $this->exitToHome($bot);
-                return;
-            }
-            $bot->sendMessage('Vui lòng chọn nút bên dưới. Gõ /start để về menu.');
-            return;
-        }
-
-        TelegramResponse::answerCallback($bot);
-
-        $supportData = $bot->callbackQuery()->data;
-        $this->support_needed = $supportData;
-        $this->support_person = null;
-
-        if (str_starts_with($supportData, 'support_user_')) {
-            $selectedId = (int) str_replace('support_user_', '', $supportData);
-            $currentUser = $this->telegramUser($bot, true);
-            $team = $currentUser?->team;
-
-            $selectedUser = $team?->users->firstWhere('id', $selectedId);
-            if (!$selectedUser && $team?->leader?->id === $selectedId) {
-                $selectedUser = $team->leader;
-            }
-
-            if (!$selectedUser) {
-                $bot->sendMessage('Người hỗ trợ không hợp lệ hoặc không còn trong team. Vui lòng chọn lại.');
-                $leader = $team?->leader && $team->leader->id !== $currentUser?->id ? $team->leader : null;
-                $peers = $team
-                    ? $team->users
-                        ->filter(fn (TelegramUser $member) => $member->id !== $currentUser?->id && ($leader === null || $member->id !== $leader->id))
-                        ->sortBy(fn (TelegramUser $member) => mb_strtolower($member->displayName()))
-                        ->values()
-                        ->all()
-                    : [];
-
-                $bot->sendMessage(
-                    text: "Bước 3: Bạn cần ai hỗ trợ?\nBấm vào tên để mở Telegram của đồng đội, rồi bấm «Xong» để tiếp tục.",
-                    reply_markup: MessageTemplates::supportKeyboard($leader, $peers),
-                );
-                return;
-            }
-
-            $this->support_needed = $team?->leader?->id === $selectedUser->id ? 'support_lead' : 'support_peer';
-            $this->support_person = [
-                'id' => $selectedUser->id,
-                'telegram_id' => $selectedUser->telegram_id,
-                'name' => $selectedUser->displayName(),
-                'username' => $selectedUser->username,
-                'role' => $this->support_needed === 'support_lead' ? 'lead' : 'peer',
-            ];
-        }
-
-        $bot->sendMessage(
-            text: 'Bước 4: Tâm trạng hôm nay?',
-            reply_markup: MessageTemplates::moodKeyboard(),
-        );
-        $this->next('askMood');
-    }
-
-    public function askMood(Nutgram $bot): void
-    {
-        if (!$bot->isCallbackQuery()) {
-            if ($this->shouldExitToHome($bot)) {
-                $this->exitToHome($bot);
-                return;
-            }
-            $bot->sendMessage('Vui lòng chọn số sao. Gõ /start để về menu.');
-            return;
-        }
-
-        TelegramResponse::answerCallback($bot);
-
-        $this->mood = str_replace('mood_', '', $bot->callbackQuery()->data);
-
-        $this->sendForceReplyPrompt(
-            $bot,
-            "Bước 5: Một dòng cảm xúc (dưới 100 ký tự).\nBấm «Trả lời» trên tin nhắn này.",
-            'Cảm xúc hôm nay…',
-        );
-        $this->next('askFeeling');
-    }
-
-    public function askFeeling(Nutgram $bot): void
-    {
-        if ($this->shouldExitToHome($bot)) {
-            $this->exitToHome($bot);
-            return;
-        }
-
-        $text = $this->acceptForceReplyText(
-            $bot,
-            "Bước 5: Một dòng cảm xúc (dưới 100 ký tự).\nBấm «Trả lời» trên tin nhắn này.",
-        );
-        if ($text === null) {
-            return;
-        }
-
-        $this->feeling = $text;
-
         $user = $this->telegramUser($bot, true);
         $team = $user?->team;
 
-        if ($team && $team->kpis->count() > 0) {
-            $firstKpi = $team->kpis->first();
+        if ($team && $team->daily_kpis->count() > 0) {
+            $firstKpi = $team->daily_kpis->first();
             $this->sendForceReplyPrompt(
                 $bot,
                 MessageTemplates::kpiPrompt($firstKpi->name, $firstKpi->question_text),
@@ -218,7 +44,8 @@ class DailyReportConversation extends Conversation
             $bot->setUserData('current_kpi_index', 0);
             $this->next('askKpis');
         } else {
-            $this->finishReport($bot);
+            $bot->sendMessage('❌ Team của bạn chưa có Kịch bản báo cáo (KPI). Vui lòng liên hệ Admin.');
+            $this->end();
         }
     }
 
@@ -231,13 +58,13 @@ class DailyReportConversation extends Conversation
 
         $user = $this->telegramUser($bot, true);
         $team = $user?->team;
-        if (!$team || $team->kpis->isEmpty()) {
+        if (!$team || $team->daily_kpis->isEmpty()) {
             $this->finishReport($bot);
             return;
         }
 
         $currentIndex = (int) $bot->getUserData('current_kpi_index', null, 0);
-        $kpis = $team->kpis;
+        $kpis = $team->daily_kpis;
         $currentKpi = $kpis[$currentIndex];
 
         $text = $this->acceptForceReplyText(

@@ -10,7 +10,7 @@ return new class extends Migration
     {
         Schema::create('kpis', function (Blueprint $table) {
             $table->id();
-            $table->foreignId('team_id')->constrained()->onDelete('cascade');
+            $table->foreignId('report_template_id')->constrained('report_templates')->onDelete('cascade');
             $table->string('name');
             $table->text('question_text');
             $table->string('cycle'); // daily, weekly, monthly

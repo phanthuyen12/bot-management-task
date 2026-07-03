@@ -1,15 +1,21 @@
 <?php
 
 use App\Http\Controllers\Admin\AuthController;
+use App\Http\Controllers\Admin\CustomerController;
 use App\Http\Controllers\Admin\DashboardController;
-use App\Http\Controllers\Admin\ReportController;
-use App\Http\Controllers\Admin\TeamController;
-use App\Http\Controllers\Admin\TelegramUserController;
+use App\Http\Controllers\Admin\ServiceController;
+use App\Http\Controllers\Admin\TagController;
+use App\Http\Controllers\Admin\UserController;
+use App\Http\Controllers\ReferralController;
+use App\Http\Controllers\RegistrationController;
 use Illuminate\Support\Facades\Route;
 
 Route::get('/', function () {
-    return view('welcome');
+    return redirect('/admin');
 });
+
+Route::get('/r/{ref_code}', [ReferralController::class, 'show'])->name('referral.show');
+Route::post('/register-service', [RegistrationController::class, 'store'])->name('register-service');
 
 Route::prefix('admin')->name('admin.')->group(function () {
     Route::middleware('guest')->group(function () {
@@ -20,12 +26,20 @@ Route::prefix('admin')->name('admin.')->group(function () {
     Route::middleware('auth')->group(function () {
         Route::post('logout', [AuthController::class, 'logout'])->name('logout');
         Route::get('/', [DashboardController::class, 'index'])->name('dashboard');
+        Route::post('/telegram/unlink', [DashboardController::class, 'unlinkTelegram'])->name('telegram.unlink');
 
-        Route::resource('users', TelegramUserController::class)->except(['create', 'store', 'destroy']);
-        Route::resource('teams', TeamController::class)->except(['destroy']);
-
-        Route::get('reports', [ReportController::class, 'index'])->name('reports.index');
-        Route::get('reports/{report}', [ReportController::class, 'show'])->name('reports.show');
-        Route::post('reports/{report}/review', [ReportController::class, 'review'])->name('reports.review');
+        Route::resource('users', UserController::class)->except(['show']);
+        Route::resource('customers', CustomerController::class)->except(['create', 'store', 'show']);
+        Route::resource('tags', TagController::class)->except(['show']);
+        Route::resource('services', ServiceController::class)->except(['show']);
     });
+});
+
+// Telegram Webhook
+Route::post('/telegram-webhook', function (\SergiX44\Nutgram\Nutgram $bot) {
+    defer(function () use ($bot) {
+        $bot->run();
+    });
+
+    return response()->json(['status' => 'ok']);
 });

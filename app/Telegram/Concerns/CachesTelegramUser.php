@@ -13,14 +13,14 @@ trait CachesTelegramUser
     {
         if ($this->cachedTelegramUser !== null) {
             if ($withTeam && !$this->cachedTelegramUser->relationLoaded('team')) {
-                $this->cachedTelegramUser->load('team.kpis', 'team.leader', 'team.users');
+                $this->cachedTelegramUser->load('team.reportTemplate.kpis', 'team.leader', 'team.users');
             }
             return $this->cachedTelegramUser;
         }
 
         $query = TelegramUser::where('telegram_id', $bot->user()->id);
         if ($withTeam) {
-            $query->with('team.kpis', 'team.leader', 'team.users');
+            $query->with('team.reportTemplate.kpis', 'team.leader', 'team.users');
         }
 
         $this->cachedTelegramUser = $query->first();

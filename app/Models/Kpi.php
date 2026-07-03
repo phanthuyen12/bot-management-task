@@ -7,14 +7,14 @@ use Illuminate\Database\Eloquent\Relations\BelongsTo;
 
 class Kpi extends Model
 {
-    protected $fillable = ['team_id', 'name', 'question_text', 'cycle', 'type', 'options'];
+    protected $fillable = ['report_template_id', 'name', 'question_text', 'cycle', 'type', 'options'];
 
     protected $casts = [
         'options' => 'array',
     ];
 
-    public function team(): BelongsTo
+    public function reportTemplate(): BelongsTo
     {
-        return $this->belongsTo(Team::class);
+        return $this->belongsTo(ReportTemplate::class);
     }
 }

@@ -4,11 +4,7 @@
 use SergiX44\Nutgram\Nutgram;
 use App\Http\Controllers\TelegramBotController;
 use App\Telegram\ConversationStarter;
-use App\Telegram\Conversations\DailyReportConversation;
-use App\Telegram\Conversations\MonthlyReportConversation;
-use App\Telegram\Conversations\TeamRegistrationConversation;
-use App\Telegram\Conversations\ViewReportsConversation;
-use App\Telegram\Conversations\WeeklyReportConversation;
+use App\Telegram\Conversations\ConnectAccountConversation;
 use App\Telegram\TelegramResponse;
 
 /*
@@ -20,41 +16,30 @@ use App\Telegram\TelegramResponse;
 $bot->onCommand('start', [TelegramBotController::class, 'start'])
     ->description('Khởi động bot');
 
-$bot->onCommand('baocaongay', function (Nutgram $bot) {
-    app(TelegramBotController::class)->dailyReport($bot);
-})->description('Báo cáo ngày hôm nay');
+$bot->onCommand('baocaongay', [TelegramBotController::class, 'dailyReport'])
+    ->description('Báo cáo ngày hôm nay');
 
-$bot->onCommand('baocaotuan', function (Nutgram $bot) {
-    app(TelegramBotController::class)->weeklyReport($bot);
-})->description('Báo cáo tuần');
+$bot->onCommand('baocaotuan', [TelegramBotController::class, 'weeklyReport'])
+    ->description('Báo cáo tuần');
 
-$bot->onCommand('baocaothang', function (Nutgram $bot) {
-    app(TelegramBotController::class)->monthlyReport($bot);
-})->description('Báo cáo tháng');
+$bot->onCommand('baocaothang', [TelegramBotController::class, 'monthlyReport'])
+    ->description('Báo cáo tháng');
 
-$bot->onCommand('xembaocao', [TelegramBotController::class, 'viewReports'])
-    ->description('Xem báo cáo đã gửi');
+$bot->onCommand('linkref', [TelegramBotController::class, 'linkRef'])
+    ->description('Lấy link giới thiệu');
 
-$bot->onCommand('leaderboard', [TelegramBotController::class, 'leaderboard'])
-    ->description('Xem bảng xếp hạng điểm');
+$bot->onCommand('tongref', [TelegramBotController::class, 'totalRef'])
+    ->description('Tổng khách hàng đã giới thiệu');
 
-$bot->onCommand('dangky', function (Nutgram $bot) {
-    TelegramResponse::answerCallback($bot);
-    ConversationStarter::beginFresh($bot, TeamRegistrationConversation::class);
-})->description('Đăng ký team của bạn');
+$bot->onCommand('info', [TelegramBotController::class, 'info'])
+    ->description('Xem thông tin tài khoản');
 
 $bot->onCallbackQueryData('menu_home', [TelegramBotController::class, 'start']);
-
-$bot->onCallbackQueryData('menu_register_team', function (Nutgram $bot) {
-    TelegramResponse::answerCallback($bot);
-    ConversationStarter::beginFresh($bot, TeamRegistrationConversation::class);
-});
-
 $bot->onCallbackQueryData('menu_daily', [TelegramBotController::class, 'dailyReport']);
 $bot->onCallbackQueryData('menu_weekly', [TelegramBotController::class, 'weeklyReport']);
 $bot->onCallbackQueryData('menu_monthly', [TelegramBotController::class, 'monthlyReport']);
-$bot->onCallbackQueryData('menu_view_reports', [TelegramBotController::class, 'viewReports']);
-$bot->onCallbackQueryData('menu_leaderboard', [TelegramBotController::class, 'leaderboard']);
+$bot->onCallbackQueryData('menu_linkref', [TelegramBotController::class, 'linkRef']);
+$bot->onCallbackQueryData('menu_totalref', [TelegramBotController::class, 'totalRef']);
 $bot->onCallbackQueryData('menu_info', [TelegramBotController::class, 'info']);
 
 $bot->fallback(function (Nutgram $bot) {

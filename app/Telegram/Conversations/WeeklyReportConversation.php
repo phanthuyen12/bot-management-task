@@ -27,79 +27,68 @@ class WeeklyReportConversation extends Conversation
     {
         $this->setSkipHandlers(true);
 
-        $this->sendForceReplyPrompt(
-            $bot,
-            MessageTemplates::weeklyReportPrompt()."\n\nBấm «Trả lời» trên tin nhắn này để nhập.",
-            'Tóm tắt tuần…',
-        );
-        $this->next('askSummary');
+        $user = $this->telegramUser($bot, true);
+        $team = $user?->team;
+
+        if ($team && $team->weekly_kpis->count() > 0) {
+            $firstKpi = $team->weekly_kpis->first();
+            $this->sendForceReplyPrompt(
+                $bot,
+                MessageTemplates::kpiPrompt($firstKpi->name, $firstKpi->question_text),
+                'Nhập KPI…',
+            );
+            $bot->setUserData('current_weekly_kpi_index', 0);
+            $this->next('askKpis');
+        } else {
+            $bot->sendMessage('❌ Team của bạn chưa có Kịch bản báo cáo tuần (KPI). Vui lòng liên hệ Admin.');
+            $this->end();
+        }
     }
 
-    public function askSummary(Nutgram $bot): void
+    public function askKpis(Nutgram $bot): void
     {
         if ($this->shouldExitToHome($bot)) {
             $this->exitToHome($bot);
             return;
         }
 
-        $text = $this->acceptForceReplyText($bot, MessageTemplates::weeklyReportPrompt());
-        if ($text === null) {
+        $user = $this->telegramUser($bot, true);
+        $team = $user?->team;
+        if (!$team || $team->weekly_kpis->isEmpty()) {
+            $this->finishReport($bot);
             return;
         }
 
-        $this->summary = $text;
-
-        $this->sendForceReplyPrompt(
-            $bot,
-            "Bước 2: Khó khăn lớn nhất trong tuần?\n(Nhập text hoặc /skip — bấm «Trả lời»)",
-            'Khó khăn hoặc /skip',
-        );
-        $this->next('askChallenges');
-    }
-
-    public function askChallenges(Nutgram $bot): void
-    {
-        if ($this->shouldExitToHome($bot)) {
-            $this->exitToHome($bot);
-            return;
-        }
+        $currentIndex = (int) $bot->getUserData('current_weekly_kpi_index', null, 0);
+        $kpis = $team->weekly_kpis;
+        $currentKpi = $kpis[$currentIndex];
 
         $text = $this->acceptForceReplyText(
             $bot,
-            "Bước 2: Khó khăn lớn nhất trong tuần?\n(Nhập text hoặc /skip — bấm «Trả lời»)",
+            MessageTemplates::kpiPrompt($currentKpi->name, $currentKpi->question_text),
         );
         if ($text === null) {
             return;
         }
 
-        $this->challenges = $text === '/skip' ? null : $text;
+        $kpiAnswers = $bot->getUserData('weekly_kpi_answers', null, []);
+        $kpiAnswers[$currentKpi->name] = $text;
+        $bot->setUserData('weekly_kpi_answers', $kpiAnswers);
 
-        $this->sendForceReplyPrompt(
-            $bot,
-            "Bước 3: Ghi nhận đồng đội (shoutout)?\n(Nhập tên hoặc /skip — bấm «Trả lời»)",
-            'Shoutout hoặc /skip',
-        );
-        $this->next('askShoutout');
-    }
+        $nextIndex = $currentIndex + 1;
 
-    public function askShoutout(Nutgram $bot): void
-    {
-        if ($this->shouldExitToHome($bot)) {
-            $this->exitToHome($bot);
-            return;
+        if ($nextIndex < $kpis->count()) {
+            $nextKpi = $kpis[$nextIndex];
+            $this->sendForceReplyPrompt(
+                $bot,
+                MessageTemplates::kpiPrompt($nextKpi->name, $nextKpi->question_text),
+                'Nhập KPI…',
+            );
+            $bot->setUserData('current_weekly_kpi_index', $nextIndex);
+            $this->next('askKpis');
+        } else {
+            $this->finishReport($bot);
         }
-
-        $text = $this->acceptForceReplyText(
-            $bot,
-            "Bước 3: Ghi nhận đồng đội (shoutout)?\n(Nhập tên hoặc /skip — bấm «Trả lời»)",
-        );
-        if ($text === null) {
-            return;
-        }
-
-        $this->shoutout = $text === '/skip' ? null : $text;
-
-        $this->finishReport($bot);
     }
 
     protected function finishReport(Nutgram $bot): void
@@ -124,6 +113,7 @@ class WeeklyReportConversation extends Conversation
                         'summary' => $this->summary,
                         'challenges' => $this->challenges,
                         'shoutout' => $this->shoutout,
+                        'kpis' => $bot->getUserData('weekly_kpi_answers', null, []),
                     ],
                     'status' => 'submitted',
                 ]

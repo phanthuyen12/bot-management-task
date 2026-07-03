@@ -27,79 +27,68 @@ class MonthlyReportConversation extends Conversation
     {
         $this->setSkipHandlers(true);
 
-        $this->sendForceReplyPrompt(
-            $bot,
-            MessageTemplates::monthlyReportPrompt()."\n\nBấm «Trả lời» trên tin nhắn này để nhập.",
-            'Điểm nổi bật…',
-        );
-        $this->next('askHighlights');
+        $user = $this->telegramUser($bot, true);
+        $team = $user?->team;
+
+        if ($team && $team->monthly_kpis->count() > 0) {
+            $firstKpi = $team->monthly_kpis->first();
+            $this->sendForceReplyPrompt(
+                $bot,
+                MessageTemplates::kpiPrompt($firstKpi->name, $firstKpi->question_text),
+                'Nhập KPI…',
+            );
+            $bot->setUserData('current_monthly_kpi_index', 0);
+            $this->next('askKpis');
+        } else {
+            $bot->sendMessage('❌ Team của bạn chưa có Kịch bản báo cáo tháng (KPI). Vui lòng liên hệ Admin.');
+            $this->end();
+        }
     }
 
-    public function askHighlights(Nutgram $bot): void
+    public function askKpis(Nutgram $bot): void
     {
         if ($this->shouldExitToHome($bot)) {
             $this->exitToHome($bot);
             return;
         }
 
-        $text = $this->acceptForceReplyText($bot, MessageTemplates::monthlyReportPrompt());
-        if ($text === null) {
+        $user = $this->telegramUser($bot, true);
+        $team = $user?->team;
+        if (!$team || $team->monthly_kpis->isEmpty()) {
+            $this->finishReport($bot);
             return;
         }
 
-        $this->highlights = $text;
-
-        $this->sendForceReplyPrompt(
-            $bot,
-            "Bước 2: Thành tựu quan trọng nhất trong tháng?\n(Bấm «Trả lời» để nhập)",
-            'Thành tựu…',
-        );
-        $this->next('askAchievements');
-    }
-
-    public function askAchievements(Nutgram $bot): void
-    {
-        if ($this->shouldExitToHome($bot)) {
-            $this->exitToHome($bot);
-            return;
-        }
+        $currentIndex = (int) $bot->getUserData('current_monthly_kpi_index', null, 0);
+        $kpis = $team->monthly_kpis;
+        $currentKpi = $kpis[$currentIndex];
 
         $text = $this->acceptForceReplyText(
             $bot,
-            "Bước 2: Thành tựu quan trọng nhất trong tháng?\n(Bấm «Trả lời» để nhập)",
+            MessageTemplates::kpiPrompt($currentKpi->name, $currentKpi->question_text),
         );
         if ($text === null) {
             return;
         }
 
-        $this->achievements = $text;
+        $kpiAnswers = $bot->getUserData('monthly_kpi_answers', null, []);
+        $kpiAnswers[$currentKpi->name] = $text;
+        $bot->setUserData('monthly_kpi_answers', $kpiAnswers);
 
-        $this->sendForceReplyPrompt(
-            $bot,
-            "Bước 3: Mục tiêu tháng tới?\n(Nhập text hoặc /skip — bấm «Trả lời»)",
-            'Mục tiêu hoặc /skip',
-        );
-        $this->next('askNextGoals');
-    }
+        $nextIndex = $currentIndex + 1;
 
-    public function askNextGoals(Nutgram $bot): void
-    {
-        if ($this->shouldExitToHome($bot)) {
-            $this->exitToHome($bot);
-            return;
+        if ($nextIndex < $kpis->count()) {
+            $nextKpi = $kpis[$nextIndex];
+            $this->sendForceReplyPrompt(
+                $bot,
+                MessageTemplates::kpiPrompt($nextKpi->name, $nextKpi->question_text),
+                'Nhập KPI…',
+            );
+            $bot->setUserData('current_monthly_kpi_index', $nextIndex);
+            $this->next('askKpis');
+        } else {
+            $this->finishReport($bot);
         }
-
-        $text = $this->acceptForceReplyText(
-            $bot,
-            "Bước 3: Mục tiêu tháng tới?\n(Nhập text hoặc /skip — bấm «Trả lời»)",
-        );
-        if ($text === null) {
-            return;
-        }
-
-        $this->next_goals = $text === '/skip' ? null : $text;
-
-        $this->finishReport($bot);
     }
 
     protected function finishReport(Nutgram $bot): void
@@ -124,6 +113,7 @@ class MonthlyReportConversation extends Conversation
                         'highlights' => $this->highlights,
                         'achievements' => $this->achievements,
                         'next_goals' => $this->next_goals,
+                        'kpis' => $bot->getUserData('monthly_kpi_answers', null, []),
                     ],
                     'status' => 'submitted',
                 ]

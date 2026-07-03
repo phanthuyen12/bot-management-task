@@ -3,25 +3,22 @@
 namespace App\Http\Controllers;
 
 use SergiX44\Nutgram\Nutgram;
-use App\Models\TelegramUser;
-use App\Services\ReportService;
+use SergiX44\Nutgram\Telegram\Types\Keyboard\InlineKeyboardMarkup;
+use SergiX44\Nutgram\Telegram\Types\Keyboard\InlineKeyboardButton;
+use SergiX44\Nutgram\Telegram\Properties\ParseMode;
+use App\Models\User;
+use App\Models\Customer;
 use App\Telegram\ConversationStarter;
-use App\Telegram\Conversations\DailyReportConversation;
-use App\Telegram\Conversations\MonthlyReportConversation;
-use App\Telegram\Conversations\ViewReportsConversation;
-use App\Telegram\Conversations\WeeklyReportConversation;
+use App\Telegram\Conversations\ConnectAccountConversation;
 use App\Telegram\TelegramResponse;
-use App\Telegram\Views\MessageTemplates;
 
 class TelegramBotController extends Controller
 {
-    public function __construct(protected ReportService $reportService)
-    {
-    }
-
     public function start(Nutgram $bot): void
     {
-        TelegramResponse::answerCallback($bot);
+        if ($bot->isCallbackQuery()) {
+            TelegramResponse::answerCallback($bot);
+        }
 
         $userId = $bot->userId();
         $chatId = $bot->chatId();
@@ -29,148 +26,163 @@ class TelegramBotController extends Controller
             $bot->endConversation($userId, $chatId);
         }
 
-        $user = $bot->user();
+        $user = User::where('telegram_id', $bot->user()->id)->first();
 
-        TelegramUser::firstOrCreate(
-            ['telegram_id' => $user->id],
-            [
-                'username' => $user->username,
-                'first_name' => $user->first_name,
-                'last_name' => $user->last_name,
-            ]
+        if (!$user) {
+            ConversationStarter::beginFresh($bot, ConnectAccountConversation::class);
+            return;
+        }
+
+        $this->showMenu($bot, $user);
+    }
+
+    public function showMenu(Nutgram $bot, User $user)
+    {
+        $keyboard = InlineKeyboardMarkup::make()
+            ->addRow(
+                InlineKeyboardButton::make('👤 Thông tin TK', callback_data: 'menu_info')
+            )
+            ->addRow(
+                InlineKeyboardButton::make('📊 Hôm nay', callback_data: 'menu_daily'),
+                InlineKeyboardButton::make('📅 Tuần này', callback_data: 'menu_weekly')
+            )
+            ->addRow(
+                InlineKeyboardButton::make('📆 Tháng này', callback_data: 'menu_monthly'),
+                InlineKeyboardButton::make('👥 Tổng Ref', callback_data: 'menu_totalref')
+            )
+            ->addRow(
+                InlineKeyboardButton::make('🔗 Lấy Link Ref', callback_data: 'menu_linkref')
+            );
+
+        $text = "🌟 <b>Xin chào {$user->name}!</b>\n\nBạn đang ở Menu chính. Hãy chọn một chức năng bên dưới để xem báo cáo nhé:";
+
+        if ($bot->isCallbackQuery()) {
+            $bot->editMessageText(
+                text: $text,
+                parse_mode: ParseMode::HTML,
+                reply_markup: $keyboard
+            );
+        } else {
+            $bot->sendMessage(
+                text: $text,
+                parse_mode: ParseMode::HTML,
+                reply_markup: $keyboard
+            );
+        }
+    }
+
+    protected function requireLinkedUser(Nutgram $bot): ?User
+    {
+        $user = User::where('telegram_id', $bot->user()->id)->first();
+
+        if (!$user) {
+            $bot->sendMessage("⚠️ Bạn chưa liên kết tài khoản. Gõ /start để kết nối.");
+            return null;
+        }
+
+        return $user;
+    }
+
+    protected function sendOrEdit(Nutgram $bot, string $text)
+    {
+        $keyboard = InlineKeyboardMarkup::make()->addRow(
+            InlineKeyboardButton::make('🔙 Quay lại Menu', callback_data: 'menu_home')
         );
 
-        $bot->sendMessage(
-            text: MessageTemplates::welcome($user),
-            reply_markup: MessageTemplates::homeKeyboard(),
-        );
-    }
-
-    public function dailyReport(Nutgram $bot): void
-    {
-        TelegramResponse::answerCallback($bot);
-
-        if (!$this->requireTeamMember($bot)) {
-            return;
+        if ($bot->isCallbackQuery()) {
+            $bot->editMessageText(
+                text: $text,
+                parse_mode: ParseMode::HTML,
+                reply_markup: $keyboard
+            );
+        } else {
+            $bot->sendMessage(
+                text: $text,
+                parse_mode: ParseMode::HTML,
+                reply_markup: $keyboard
+            );
         }
-
-        ConversationStarter::beginFresh($bot, DailyReportConversation::class);
-    }
-
-    public function weeklyReport(Nutgram $bot): void
-    {
-        TelegramResponse::answerCallback($bot);
-
-        if (!$this->requireTeamMember($bot)) {
-            return;
-        }
-
-        ConversationStarter::beginFresh($bot, WeeklyReportConversation::class);
-    }
-
-    public function monthlyReport(Nutgram $bot): void
-    {
-        TelegramResponse::answerCallback($bot);
-
-        if (!$this->requireTeamMember($bot)) {
-            return;
-        }
-
-        ConversationStarter::beginFresh($bot, MonthlyReportConversation::class);
-    }
-
-    public function viewReports(Nutgram $bot): void
-    {
-        TelegramResponse::answerCallback($bot);
-
-        if (!$this->requireRegisteredUser($bot)) {
-            return;
-        }
-
-        ConversationStarter::beginFresh($bot, ViewReportsConversation::class);
     }
 
     public function info(Nutgram $bot): void
     {
-        TelegramResponse::answerCallback($bot);
+        if ($bot->isCallbackQuery()) TelegramResponse::answerCallback($bot);
+        $user = $this->requireLinkedUser($bot);
+        if (!$user) return;
 
-        $telegramUser = $this->requireRegisteredUser($bot);
-        if (!$telegramUser) {
-            return;
-        }
-
-        $teamName = $telegramUser->team
-            ? $telegramUser->team->name
-            : 'Chưa chọn team — gõ /dangky để đăng ký';
-
-        $username = $telegramUser->username ? "@{$telegramUser->username}" : '—';
-
-        $msg = "👤 Thông tin của bạn:\n";
-        $msg .= "Họ tên: {$telegramUser->first_name} {$telegramUser->last_name}\n";
-        $msg .= "Username: {$username}\n";
-        $msg .= "Team: {$teamName}\n";
-        $msg .= "💰 Điểm: {$telegramUser->points}\n";
-        $msg .= "🔥 Streak: {$telegramUser->streak_count} ngày\n";
-
-        $bot->sendMessage(text: $msg);
+        $role = $user->role === 'admin' ? '⭐ Quản trị viên' : '👤 Người dùng';
+        
+        $text = "👤 <b>THÔNG TIN TÀI KHOẢN</b>\n\n";
+        $text .= "<b>Họ tên:</b> {$user->name}\n";
+        $text .= "<b>Email:</b> {$user->email}\n";
+        $text .= "<b>Vai trò:</b> {$role}\n";
+        $text .= "<b>Trạng thái:</b> " . ucfirst($user->status) . "\n";
+        
+        $this->sendOrEdit($bot, $text);
     }
 
-    public function leaderboard(Nutgram $bot): void
+    public function dailyReport(Nutgram $bot): void
     {
-        TelegramResponse::answerCallback($bot);
+        if ($bot->isCallbackQuery()) TelegramResponse::answerCallback($bot);
+        $user = $this->requireLinkedUser($bot);
+        if (!$user) return;
 
-        $topUsers = TelegramUser::orderBy('points', 'desc')->take(10)->get();
-
-        if ($topUsers->isEmpty()) {
-            $bot->sendMessage('🏆 Chưa có ai trong bảng xếp hạng. Hãy là người đầu tiên báo cáo!');
-            return;
-        }
-
-        $msg = "🏆 BẢNG XẾP HẠNG\n\n";
-        foreach ($topUsers as $index => $u) {
-            $medal = match ($index) {
-                0 => '🥇',
-                1 => '🥈',
-                2 => '🥉',
-                default => ($index + 1) . '.',
-            };
-            $msg .= "{$medal} {$u->first_name}";
-            if ($u->username) {
-                $msg .= " (@{$u->username})";
-            }
-            $msg .= "\n└ 💰 {$u->points} điểm | 🔥 {$u->streak_count} ngày streak\n\n";
-        }
-
-        $bot->sendMessage(text: $msg);
+        $count = Customer::where('ref_user_id', $user->id)
+            ->whereDate('created_at', today())
+            ->count();
+            
+        $text = "📊 <b>Báo cáo Hôm nay</b>\n\nBạn đã giới thiệu được: <b>{$count}</b> khách hàng mới.";
+        $this->sendOrEdit($bot, $text);
     }
 
-    protected function requireRegisteredUser(Nutgram $bot): ?TelegramUser
+    public function weeklyReport(Nutgram $bot): void
     {
-        $telegramUser = TelegramUser::where('telegram_id', $bot->user()->id)->first();
+        if ($bot->isCallbackQuery()) TelegramResponse::answerCallback($bot);
+        $user = $this->requireLinkedUser($bot);
+        if (!$user) return;
 
-        if (!$telegramUser) {
-            $bot->sendMessage('Bạn chưa đăng ký. Hãy gửi /start để bắt đầu.');
-            return null;
-        }
-
-        return $telegramUser;
+        $count = Customer::where('ref_user_id', $user->id)
+            ->whereBetween('created_at', [now()->startOfWeek(), now()->endOfWeek()])
+            ->count();
+            
+        $text = "📅 <b>Báo cáo Tuần này</b>\n\nBạn đã giới thiệu được: <b>{$count}</b> khách hàng mới.";
+        $this->sendOrEdit($bot, $text);
     }
 
-    protected function requireTeamMember(Nutgram $bot): bool
+    public function monthlyReport(Nutgram $bot): void
     {
-        $telegramUser = $this->requireRegisteredUser($bot);
+        if ($bot->isCallbackQuery()) TelegramResponse::answerCallback($bot);
+        $user = $this->requireLinkedUser($bot);
+        if (!$user) return;
 
-        if (!$telegramUser) {
-            return false;
-        }
+        $count = Customer::where('ref_user_id', $user->id)
+            ->whereMonth('created_at', now()->month)
+            ->whereYear('created_at', now()->year)
+            ->count();
+            
+        $text = "📆 <b>Báo cáo Tháng này</b>\n\nBạn đã giới thiệu được: <b>{$count}</b> khách hàng mới.";
+        $this->sendOrEdit($bot, $text);
+    }
 
-        if (!$telegramUser->team_id) {
-            $bot->sendMessage(
-                "⚠️ Bạn chưa tham gia team nào!\n\nHãy dùng nút Đăng ký team trong menu hoặc gõ /dangky trước khi báo cáo.",
-            );
-            return false;
-        }
+    public function linkRef(Nutgram $bot): void
+    {
+        if ($bot->isCallbackQuery()) TelegramResponse::answerCallback($bot);
+        $user = $this->requireLinkedUser($bot);
+        if (!$user) return;
 
-        return true;
+        $text = "🔗 <b>Link giới thiệu của bạn:</b>\n\n<code>{$user->ref_link}</code>\n\n(Bạn có thể chạm vào link trên để copy)";
+        $this->sendOrEdit($bot, $text);
+    }
+
+    public function totalRef(Nutgram $bot): void
+    {
+        if ($bot->isCallbackQuery()) TelegramResponse::answerCallback($bot);
+        $user = $this->requireLinkedUser($bot);
+        if (!$user) return;
+
+        $count = Customer::where('ref_user_id', $user->id)->count();
+
+        $text = "👥 <b>Tổng quan</b>\n\nTổng số khách hàng bạn đã giới thiệu từ trước đến nay: <b>{$count}</b>";
+        $this->sendOrEdit($bot, $text);
     }
 }

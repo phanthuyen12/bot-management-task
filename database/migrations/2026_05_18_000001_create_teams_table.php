@@ -13,6 +13,7 @@ return new class extends Migration
             $table->string('name');
             $table->string('slug')->unique();
             $table->text('description')->nullable();
+            $table->foreignId('report_template_id')->nullable()->constrained('report_templates')->nullOnDelete();
             $table->timestamps();
         });
     }

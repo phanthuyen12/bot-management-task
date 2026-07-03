@@ -15,8 +15,18 @@ return new class extends Migration
             $table->id();
             $table->string('name');
             $table->string('email')->unique();
+            $table->string('phone')->nullable();
             $table->timestamp('email_verified_at')->nullable();
             $table->string('password');
+            $table->string('role')->default('user');
+            $table->string('ref_code')->nullable()->unique();
+            $table->string('ref_link')->nullable();
+            $table->string('telegram_key')->nullable()->unique();
+            $table->string('telegram_id')->nullable();
+            $table->string('telegram_username')->nullable();
+            $table->timestamp('telegram_active_at')->nullable();
+            $table->string('status')->default('active');
+            $table->boolean('is_referral_enabled')->default(true);
             $table->rememberToken();
             $table->timestamps();
         });
